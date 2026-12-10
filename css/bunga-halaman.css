@@ -1,0 +1,16 @@
+/* ============================================================
+   WEBSITE MIXMAX SOUVENIR — Latar bunga halaman Produk, Testimonial, dan Tentang Kami
+   Berada di belakang kunang-kunang. Sengaja tidak memakai nama .bunga-wadah, karena
+   js/bunga.js (Beranda) menghapus semua wadah bernama itu saat ukuran layar berubah.
+   ============================================================ */
+.bunga-halaman { position: absolute; inset: 0; z-index: -2; overflow: hidden; overflow: clip; pointer-events: none; }
+.bunga-halaman img { position: absolute; display: block; height: auto; max-width: none; user-select: none; }
+/* kotak tulisan sedikit lebih padat, supaya tetap jelas di atas bunga */
+#sub-katalog .info-box { background: rgba(255, 255, 255, 0.92); }
+#sub-katalog .gp-cta-panel { background: rgba(255, 255, 255, 0.86); }
+#pg-testimonial .ulasan-google { background: rgba(255, 255, 255, 0.94); }
+#pg-testimonial .tform { background: rgba(255, 255, 255, 0.94); }
+/* ruang untuk taman bunga di bawah daftar testimoni */
+#pg-testimonial { padding-bottom: clamp(230px, 24vw, 400px); }
+#pg-tentang .kontak-grid > :last-child { background: rgba(255, 255, 255, 0.94); }
+#pg-tentang { padding-bottom: clamp(190px, 26vw, 500px); }
