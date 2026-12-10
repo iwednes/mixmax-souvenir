@@ -23,6 +23,7 @@ body.gs { --gs-ease: cubic-bezier(0.33, 1, 0.68, 1); --gs-expo: cubic-bezier(0.1
 /* Beranda: header transparan di atas foto banner, teks berwarna krem */
 .gs.gs-ada-hero #pg-beranda { margin-top: calc(-1 * var(--gs-hdr-h)); }
 .gs.gs-hdr-gelap .hdr { background: transparent; }
+.gs.gs-hdr-gelap.gs-hdr-isi .hdr { background: rgba(28, 25, 23, 0.97); }
 .gs.gs-hdr-gelap .hdr > .garis-gradasi { background: rgba(253, 249, 243, 0.24); }
 .gs.gs-hdr-gelap .brand-teks strong, .gs.gs-hdr-gelap .nav button, .gs.gs-hdr-gelap .nav button.aktif { color: var(--bg); }
 .gs.gs-hdr-gelap .brand-teks small { color: rgba(253, 249, 243, 0.72); }

@@ -143,6 +143,8 @@
     var adaHero = document.body.classList.contains('gs-ada-hero') && hero.el;
     var gelap = !!adaHero && !menuBuka && window.scrollY < hero.el.offsetHeight - hdr.offsetHeight;
     document.body.classList.toggle('gs-hdr-gelap', gelap);
+    // lewat dari posisi paling atas, header diberi latar supaya tidak bertumpuk dengan judul banner
+    document.body.classList.toggle('gs-hdr-isi', gelap && window.scrollY > hdr.offsetHeight);
   }
 
   /* ---------- Menu samping layar penuh ---------- */
