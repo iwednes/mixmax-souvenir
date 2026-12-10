@@ -6,7 +6,7 @@
    Bentuk: 0 lampu, 1 kotak, 2 handuk, 3 mug, 4 tumbler, 5 hati, 6 tulisan.
    ============================================================ */
 (function (root) {
-  var N = 30000, JUMLAH = 7, TEKS = JUMLAH - 1;
+  var N = 90000, JUMLAH = 7, TEKS = JUMLAH - 1;   // 3x lebih banyak, supaya pecahan saat disentuh mouse lebih kaya
   var rnd = Math.random, TAU = Math.PI * 2;
 
   /* ---------- Bentuk: N titik, satu titik = [x, y, z, glow]; glow 1 = menyala sendiri ---------- */
@@ -281,6 +281,50 @@
   }
 
   /**
+   * bentuk partikel dari data siluet benda video Flow (siluet-data.js). Data sudah berupa sel kisi yang
+   * terisi, jadi tidak perlu canvas, getImageData, atau worker: tetap jalan walau halaman dibuka langsung dari berkas.
+   * bentuk.bingkai = letak dan ukuran siluet dalam koordinat bentuk, supaya halaman bisa menumpuknya pas di atas benda video.
+   */
+  function bentukDariData(d, w) {
+    var c = [], baris = d.rle.split(';');
+    for (var j = 0; j < baris.length; j++) {
+      if (!baris[j]) continue;
+      var r = baris[j].split(','), x = 0, y = (d.y0 + j) * 2;
+      for (var q = 0; q < r.length; q++) {
+        var n = parseInt(r[q], 36);
+        if (q % 2) for (var e = 0; e < n; e++) c.push((x + e) * 2, y);
+        x += n;
+      }
+    }
+    var W = 1400, H = 640, sc = 4.3 / W, m = c.length / 2;
+    var pos = new Float32Array(N * 3), glow = new Float32Array(N), px = new Float32Array(N), py = new Float32Array(N), kunci = new Float32Array(N);
+    var lo = Infinity, hi = -Infinity, i;
+    for (i = 0; i < N; i++) {                      // sama dengan textPoints + pack: titik acak di sel terisi, diurut menurut tinggi
+      var jj = Math.floor(rnd() * m) * 2;
+      px[i] = (c[jj] - W / 2 + rnd() * 2) * sc;
+      py[i] = -(c[jj + 1] - H / 2 + rnd() * 2) * sc;
+      var kk = py[i] + (rnd() - 0.5) * 0.25;
+      kunci[i] = kk; if (kk < lo) lo = kk; if (kk > hi) hi = kk;
+    }
+    var B = 4096, isi = new Uint32Array(B + 1), ember = new Uint16Array(N), f = (B - 1) / Math.max(1e-6, hi - lo);
+    for (i = 0; i < N; i++) { var bb = ((kunci[i] - lo) * f) | 0; ember[i] = bb; isi[bb + 1]++; }
+    for (i = 0; i < B; i++) isi[i + 1] += isi[i];
+    for (i = 0; i < N; i++) { var tt = isi[ember[i]]++; pos[tt * 3] = px[i]; pos[tt * 3 + 1] = py[i]; pos[tt * 3 + 2] = (rnd() - 0.5) * 0.12; }
+    var warna = null;
+    if (w && w.rgb) {                              // warna asli benda di letak tiap titik (kisi di bingkai siluet)
+      var biner = atob(w.rgb), gw = w.gw, gh = w.gh, bw = d.bingkai.w, bh = d.bingkai.h;
+      warna = new Uint8Array(N * 4);
+      for (i = 0; i < N; i++) {
+        var gx = Math.min(gw - 1, Math.max(0, Math.floor((pos[i * 3] / bw + 0.5) * gw)));
+        var gy = Math.min(gh - 1, Math.max(0, Math.floor((0.5 - pos[i * 3 + 1] / bh) * gh)));
+        var q = (gy * gw + gx) * 3;
+        warna[i * 4] = biner.charCodeAt(q); warna[i * 4 + 1] = biner.charCodeAt(q + 1); warna[i * 4 + 2] = biner.charCodeAt(q + 2); warna[i * 4 + 3] = 255;
+      }
+    }
+    return { pos: pos, glow: glow, bingkai: d.bingkai, warna: warna };
+  }
+
+  /**
    * Bila gambar tersendat, resolusi diturunkan selangkah demi selangkah. Mengembalikan fungsi yang dipanggil tiap frame.
    * batasMs: jeda rata-rata antar-frame yang dianggap tersendat.
    */
@@ -330,10 +374,10 @@
 
   /* ---------- Shader titik ---------- */
   var VERTEX = [
-    'attribute vec3 aTo; attribute float aRand; attribute float aGlow0; attribute float aGlow1; attribute float aTint;',
-    'uniform float uProg, uTime, uScale, uSize, uMotion, uMouseOn, uBurst, uPush, uReach;',
-    'uniform vec2 uMouse; uniform vec3 uRip;',
-    'varying float vDepth; varying float vTone; varying float vGlow; varying float vTint; varying float vHue; varying float vSize; varying float vNear;',
+    'attribute vec3 aTo; attribute float aRand; attribute float aGlow0; attribute float aGlow1; attribute float aTint; attribute vec4 aCol0; attribute vec4 aCol1;',
+    'uniform float uProg, uTime, uScale, uSize, uMotion, uMouseOn, uBurst, uPush, uReach, uHue0, uHueK, uHueV, uGoyang, uPecah, uVid;',
+    'uniform vec2 uMouse, uGerak; uniform vec3 uRip; uniform vec4 uLubang[32];',
+    'varying float vDepth; varying float vTone; varying float vGlow; varying float vTint; varying float vHue; varying float vSize; varying float vNear; varying vec4 vWarna; varying float vPenuh; varying float vTampak;',
     'void main(){',
     '  float d = aRand * 0.35;',
     '  float p = smoothstep(d, d + 0.65, uProg);',
@@ -343,11 +387,30 @@
     '  pos += normalize(pos + vec3(0.0001)) * burst * (0.25 + aRand * 0.8);',
     '  pos.y += burst * (aRand - 0.5) * 0.6;',
     '  float t = uTime * uMotion;',
-    '  pos += vec3(sin(t*0.7 + aRand*43.0), cos(t*0.6 + aRand*29.0), sin(t*0.5 + aRand*17.0)) * 0.022;',
+    '  pos += vec3(sin(t*0.7 + aRand*43.0), cos(t*0.6 + aRand*29.0), sin(t*0.5 + aRand*17.0)) * uGoyang;',
     '  vec4 world = modelMatrix * vec4(pos, 1.0);',
+    '  float tertutup = 1.0;',                      // jejak mouse tempat benda video terbuka, digabung persis seperti lapisan #lubang
+    '  if (uVid > 0.0) for (int li = 0; li < 32; li++) {',
+    '    vec4 lb = uLubang[li];',
+    '    if (lb.w > 0.0) tertutup *= 1.0 - min(lb.w, 1.0) * smoothstep(lb.z, lb.z * 0.78, length(world.xy - lb.xy));',
+    '  }',
+    '  float buka = 1.0 - tertutup;',
+    '  float sisa = step(fract(aRand * 7.13), 0.5);',   // di bagian yang terbuka, separuh butir tetap diam sebagai titik benda
     '  vec2 dm = world.xy - uMouse;',
-    '  float near = smoothstep(uReach, 0.0, length(dm)) * uMouseOn;',
-    '  world.xy += normalize(dm + vec2(0.0001)) * near * uPush;',
+    '  float near = smoothstep(uReach, 0.0, length(dm)) * uMouseOn * (1.0 - buka * sisa);',
+    '  vec2 keluar = normalize(dm + vec2(0.0001));',
+    '  float warnaPecah = 0.0, pakai = 0.0;',
+    '  if (uPecah > 0.0) {',                       // mouse diam = gelembung kecil; mouse bergerak = butir pecah ke segala arah
+    '    float r1 = fract(aRand * 13.37), r2 = fract(aRand * 71.17), r3 = fract(aRand * 5.91);',
+    '    float laju = clamp(length(uGerak) / 3.0, 0.0, 1.0);',
+    '    float kuat = near * (0.35 + 0.65 * laju);',
+    '    float sudut = r1 * 6.2831853 + uTime * (0.3 + 0.6 * r2) * uMotion;',
+    '    vec2 arah = normalize(keluar * (1.4 - 0.4 * laju) + vec2(cos(sudut), sin(sudut)) * (0.4 + 1.0 * laju));',
+    '    world.xy += arah * kuat * uPush * (0.5 + 1.1 * r2) * (1.0 + 1.5 * laju) * uPecah;',
+    '    world.xy += uGerak * near * 0.05 * r3 * uPecah;',   // jejak: sebagian butir terseret searah gerak mouse
+    '    warnaPecah = kuat * (fract(aRand * 31.7) - 0.5) * 0.35;',   // butir terlempar berwarna pelangi sedikit berbeda
+    '    pakai = clamp(kuat * 2.2, 0.0, 1.0);',                        // makin terlempar, makin berwarna seperti benda videonya
+    '  } else world.xy += keluar * near * uPush;',
     '  if (uRip.z > 0.0) {',                       // riak yang melebar dari titik klik
     '    vec2 dr = world.xy - uRip.xy;',
     '    float gap = (length(dr) - uRip.z * 4.0) * 2.5;',
@@ -362,15 +425,19 @@
     '    vec4 c2 = projectionMatrix * mv2;',
     '    gl_Position.z = c2.z / c2.w * gl_Position.w;',
     '  }',
-    '  gl_PointSize = max(2.0, uSize * uScale * (0.65 + aRand * 0.7) * (1.0 + 0.25 * glow + 0.6 * near) / -mv.z);',
+    '  vTampak = mix(1.0, sisa, buka * (1.0 - near));',
+    '  vPenuh = max(near, buka * sisa);',
+    '  gl_PointSize = max(2.0, uSize * uScale * (0.65 + aRand * 0.7) * (1.0 + 0.25 * glow + 0.6 * near + 0.7 * buka * sisa) / -mv.z);',
     '  vDepth = -mv.z; vTone = aRand; vGlow = glow; vSize = gl_PointSize; vNear = near;',
     '  vTint = aTint + (aRand - 0.5) * 0.18 + 0.05 * sin(t*0.5 + world.y*1.2);',   // kilau pelan yang melintasi gradasi
-    '  vHue = aTint + aRand * 0.05 + t * 0.035;',
+    '  vHue = uHue0 + aTint * uHueK + aRand * 0.05 + t * uHueV + warnaPecah;',
+    '  vec4 wv = mix(aCol0, aCol1, p);',
+    '  vWarna = vec4(wv.rgb, wv.a * uVid * max(pakai, buka));',
     '}'
   ].join('\n');
   var FRAGMENT = [
-    'uniform vec3 uFog, uWarm, uInk, uBronze, uGold; uniform float uFogNear, uFogFar, uPulse, uSoft, uRainbow;',
-    'varying float vDepth; varying float vTone; varying float vGlow; varying float vTint; varying float vHue; varying float vSize; varying float vNear;',
+    'uniform vec3 uFog, uWarm, uInk, uBronze, uGold; uniform float uFogNear, uFogFar, uPulse, uSoft, uRainbow, uAlpha;',
+    'varying float vDepth; varying float vTone; varying float vGlow; varying float vTint; varying float vHue; varying float vSize; varying float vNear; varying vec4 vWarna; varying float vPenuh; varying float vTampak;',
     'vec3 pelangi(float h){',
     '  vec3 p = abs(fract(vec3(h) + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0);',
     '  return mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), 0.85) * 0.9;',
@@ -381,11 +448,13 @@
     '  float g = clamp(vTint, 0.0, 1.0);',           // gradasi merek: espresso di bawah, bronze, champagne di atas
     '  vec3 col = g < 0.5 ? mix(uInk, uBronze, g * 2.0) : mix(uBronze, uGold, (g - 0.5) * 2.0);',
     '  col = mix(col, pelangi(fract(vHue)), max(uRainbow, vNear));',
+    '  col = mix(col, min(vWarna.rgb * 1.06, vec3(1.0)), vWarna.a);',   // pecahan berwarna asli benda video
     '  col *= 0.94 + vTone * 0.12;',
     '  col = mix(col, uWarm * uPulse, vGlow);',
-    '  float fog = smoothstep(uFogNear, uFogFar, vDepth) * (1.0 - 0.75 * vGlow);',
+    '  col = mix(col, vec3(1.0), vNear * 0.3 * step(0.8, vTone));',    // sebagian kecil butir yang terlempar berkilau putih
+    '  float fog = smoothstep(uFogNear, uFogFar, vDepth) * (1.0 - 0.75 * vGlow) * (1.0 - 0.7 * vWarna.a);',   // pecahan berwarna benda tetap cerah
     '  float edge = clamp((1.0 - sqrt(r2)) * vSize * 0.5, 0.0, 1.0);',   // tepi lembut satu piksel, dihaluskan alphaToCoverage
-    '  gl_FragColor = vec4(mix(col, uFog, max(fog * 0.82, uSoft * (1.0 - vNear))), edge);',
+    '  gl_FragColor = vec4(mix(col, uFog, max(fog * 0.82, uSoft * (1.0 - vNear))), edge * mix(uAlpha, 1.0, vPenuh) * vTampak);',
     '}'
   ].join('\n');
 
@@ -403,22 +472,26 @@
    */
   function buatAdegan(kanvas, opsi) {
     var THREE = root.THREE, diam = !!opsi.diam, tanH = Math.tan(19 * Math.PI / 180);
-    var renderer = new THREE.WebGLRenderer({ canvas: kanvas, antialias: true, alpha: false, powerPreference: opsi.kuat ? 'high-performance' : 'default' });
-    renderer.setClearColor(0xFDF9F3, 1);
+    var renderer = new THREE.WebGLRenderer({ canvas: kanvas, antialias: true, alpha: !!opsi.tembus, premultipliedAlpha: false, powerPreference: opsi.kuat ? 'high-performance' : 'default' });
+    renderer.setClearColor(0xFDF9F3, opsi.tembus ? 0 : 1);
     var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 0.1, 80), group = new THREE.Group();
     scene.add(group);
 
     var bersama = {
       uTime: { value: 0 }, uScale: { value: 1 }, uMotion: { value: diam ? 0 : 1 }, uPulse: { value: 1 },
-      uMouse: { value: new THREE.Vector2(99, 99) }, uMouseOn: { value: 0 }, uRip: { value: new THREE.Vector3(0, 0, 0) },
+      uMouse: { value: new THREE.Vector2(99, 99) }, uMouseOn: { value: 0 }, uAlpha: { value: 1 }, uRip: { value: new THREE.Vector3(0, 0, 0) },
       uPush: { value: opsi.dorong }, uReach: { value: opsi.jangkau }, uRainbow: { value: opsi.pelangi ? 1 : 0 },
+      uGoyang: { value: opsi.goyang === undefined ? 0.022 : opsi.goyang },
+      uPecah: { value: opsi.pecah || 0 }, uGerak: { value: new THREE.Vector2(0, 0) },
+      uLubang: { value: Array.from({ length: 32 }, function () { return new THREE.Vector4(0, 0, 0, 0); }) },   // x, y, jari-jari (dunia), kekuatan
+      uHue0: { value: opsi.rona ? opsi.rona.awal : 0 }, uHueK: { value: opsi.rona ? opsi.rona.rentang : 1 }, uHueV: { value: opsi.rona ? opsi.rona.laju : 0.035 },
       uFogNear: { value: 6 }, uFogFar: { value: 12 }, uFog: { value: new THREE.Color('#FDF9F3') }, uWarm: { value: new THREE.Color('#E0A93B') },
       uInk: { value: new THREE.Color('#292524') }, uBronze: { value: new THREE.Color('#8C6B3E') }, uGold: { value: new THREE.Color('#C5A880') }
     };
     function bahan(ukuran, ledak, lembut) {
       return new THREE.ShaderMaterial({
         vertexShader: VERTEX, fragmentShader: FRAGMENT, alphaToCoverage: true,
-        uniforms: Object.assign({ uProg: { value: 0 }, uSize: { value: ukuran }, uBurst: { value: ledak }, uSoft: { value: lembut } }, bersama)
+        uniforms: Object.assign({ uProg: { value: 0 }, uSize: { value: ukuran }, uBurst: { value: ledak }, uSoft: { value: lembut }, uVid: { value: 0 } }, bersama)
       });
     }
 
@@ -426,12 +499,15 @@
     ['aGlow0', 'aGlow1'].forEach(function (a) { geo.setAttribute(a, new THREE.BufferAttribute(new Float32Array(N), 1)); });
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
     geo.setAttribute('aTo', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    geo.setAttribute('aCol0', new THREE.BufferAttribute(new Uint8Array(N * 4), 4, true));   // warna asli benda video (a = 0: tidak ada)
+    geo.setAttribute('aCol1', new THREE.BufferAttribute(new Uint8Array(N * 4), 4, true));
     geo.setAttribute('aRand', angkaAcak(N, 0, 1, THREE));
     // warna menurut peringkat tinggi: bentuk terurut dari bawah ke atas, jadi indeks i selalu titik terendah ke-i
     var tint = new Float32Array(N);
     for (var ti = 0; ti < N; ti++) tint[ti] = ti / N * (opsi.tintMaks || 1);
     geo.setAttribute('aTint', new THREE.BufferAttribute(tint, 1));
     var mat = bahan(0.028, 0.7, opsi.lembut);
+    mat.uniforms.uVid.value = opsi.warnaVideo ? 1 : 0;
     var points = new THREE.Points(geo, mat);
     points.frustumCulled = false;
     group.add(points);
@@ -450,26 +526,33 @@
     halo.scale.set(3.4, 3.4, 1);
     group.add(halo);
 
-    // dua cincin halus di bawah objek
-    var cincinPos = [], cincinTint = [];
-    [1.75, 2.2].forEach(function (r) {
-      var cnt = Math.round(N * 0.016 * r);
+    // dua cincin halus di bawah objek. opsi.cincinBertingkat = [{r, y, miring}, ...] menaruh tiap cincin
+    // di ketinggian dan kemiringannya sendiri, seperti dua cincin bertingkat di video Flow
+    var daftarCincin = opsi.cincinBertingkat || [{ r: 1.75, y: 0, miring: 0 }, { r: 2.2, y: 0, miring: 0 }];
+    var cincinMat = bahan(0.018, 0, opsi.lembutCincin), rings = new THREE.Group(), anakCincin = [];
+    daftarCincin.forEach(function (c) {
+      var cincinPos = [], cincinTint = [], cnt = Math.round(30000 * 0.016 * c.r);
       for (var i = 0; i < cnt; i++) {
-        var a = rnd() * TAU, rr = r + (rnd() - 0.5) * 0.03;
+        var a = rnd() * TAU, rr = c.r + (rnd() - 0.5) * 0.03;
         cincinPos.push(Math.cos(a) * rr, (rnd() - 0.5) * 0.01, Math.sin(a) * rr);
         cincinTint.push(opsi.pelangi ? a / TAU : 0.5);
       }
+      var cincinArr = new Float32Array(cincinPos), cincinN = cincinArr.length / 3;
+      var cincinGeo = new THREE.BufferGeometry();
+      cincinGeo.setAttribute('position', new THREE.BufferAttribute(cincinArr, 3));
+      cincinGeo.setAttribute('aTo', new THREE.BufferAttribute(cincinArr, 3));
+      cincinGeo.setAttribute('aRand', angkaAcak(cincinN, 0, 0.6, THREE));
+      cincinGeo.setAttribute('aGlow0', new THREE.BufferAttribute(new Float32Array(cincinN), 1));
+      cincinGeo.setAttribute('aGlow1', new THREE.BufferAttribute(new Float32Array(cincinN), 1));
+      cincinGeo.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(cincinTint), 1));
+      var satu = new THREE.Points(cincinGeo, cincinMat);
+      satu.frustumCulled = false;
+      satu.position.y = c.y;
+      satu.rotation.x = c.miring;
+      rings.add(satu);
+      anakCincin.push(satu);
     });
-    var cincinArr = new Float32Array(cincinPos), cincinN = cincinArr.length / 3;
-    var cincinGeo = new THREE.BufferGeometry();
-    cincinGeo.setAttribute('position', new THREE.BufferAttribute(cincinArr, 3));
-    cincinGeo.setAttribute('aTo', new THREE.BufferAttribute(cincinArr, 3));
-    cincinGeo.setAttribute('aRand', angkaAcak(cincinN, 0, 0.6, THREE));
-    cincinGeo.setAttribute('aGlow0', new THREE.BufferAttribute(new Float32Array(cincinN), 1));
-    cincinGeo.setAttribute('aGlow1', new THREE.BufferAttribute(new Float32Array(cincinN), 1));
-    cincinGeo.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(cincinTint), 1));
-    var rings = new THREE.Points(cincinGeo, bahan(0.018, 0, opsi.lembutCincin));
-    rings.frustumCulled = false;
+    rings.material = cincinMat;   // dipakai halaman untuk mengatur ukuran titik cincin
     scene.add(rings);
 
     // bintik bronze yang melayang
@@ -504,7 +587,7 @@
 
     /* ---------- Kursor: butir terdekat menghindar dan berubah warna; klik membuat riak ---------- */
     var W = 1, H = 1, ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-    var hit = new THREE.Vector3(), ndc = new THREE.Vector2(), kursorT = new THREE.Vector2(99, 99), kursorOn = 0, umurRiak = -1;
+    var hit = new THREE.Vector3(), ndc = new THREE.Vector2(), kursorT = new THREE.Vector2(99, 99), kursorOn = 0, umurRiak = -1, kursorTadi = new THREE.Vector2(99, 99);
     function keDunia(e) {
       ndc.set(e.clientX / W * 2 - 1, -(e.clientY / H) * 2 + 1);
       ray.setFromCamera(ndc, camera);
@@ -528,12 +611,14 @@
     window.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') lepas(); });
 
     return {
-      group: group, rings: rings, tanH: tanH,
+      group: group, rings: rings, tanH: tanH, camera: camera, seragam: bersama,
       pasang: function (a, b) {            // pasangan bentuk: a saat prog 0, b saat prog 1
         var at = geo.attributes;
         at.position.array.set(a.pos); at.aTo.array.set(b.pos);
         at.aGlow0.array.set(a.glow); at.aGlow1.array.set(b.glow);
-        at.position.needsUpdate = at.aTo.needsUpdate = at.aGlow0.needsUpdate = at.aGlow1.needsUpdate = true;
+        if (a.warna) at.aCol0.array.set(a.warna); else at.aCol0.array.fill(0);
+        if (b.warna) at.aCol1.array.set(b.warna); else at.aCol1.array.fill(0);
+        at.position.needsUpdate = at.aTo.needsUpdate = at.aGlow0.needsUpdate = at.aGlow1.needsUpdate = at.aCol0.needsUpdate = at.aCol1.needsUpdate = true;
       },
       ukur: function (w, h, dpr, jarak) {
         W = w; H = h;
@@ -560,16 +645,24 @@
         halo.material.opacity = lampu * opsi.cahaya * denyut;
         bersama.uMouseOn.value += (kursorOn - bersama.uMouseOn.value) * (1 - Math.exp(-dt * 5));
         bersama.uMouse.value.lerp(kursorT, 1 - Math.exp(-dt * 10));
+        if (dt > 0) {                      // kecepatan mouse (satuan dunia per detik), dihaluskan dan meluruh saat mouse diam
+          var gx = (bersama.uMouse.value.x - kursorTadi.x) / dt, gy = (bersama.uMouse.value.y - kursorTadi.y) / dt, gl2 = Math.sqrt(gx * gx + gy * gy);
+          if (!(gl2 < 60)) { gx = 0; gy = 0; } else if (gl2 > 10) { gx *= 10 / gl2; gy *= 10 / gl2; }
+          var kg = 1 - Math.exp(-dt * 6);
+          bersama.uGerak.value.x += (gx - bersama.uGerak.value.x) * kg;
+          bersama.uGerak.value.y += (gy - bersama.uGerak.value.y) * kg;
+        }
+        kursorTadi.copy(bersama.uMouse.value);
         if (umurRiak > 0) {
           umurRiak += dt;
           bersama.uRip.value.z = umurRiak;
           if (umurRiak > 1.4) { umurRiak = -1; bersama.uRip.value.z = 0; }
         }
-        rings.rotation.y = diam ? 0 : waktu * 0.05;
+        for (var ci = 0; ci < anakCincin.length; ci++) anakCincin[ci].rotation.y = diam ? 0 : waktu * 0.05;
       },
       gambar: function () { renderer.render(scene, camera); }
     };
   }
 
-  root.MMX3D = { JUMLAH: JUMLAH, buatLampu: buatLampu, muatBentuk: muatBentuk, penjagaMulus: penjagaMulus, buatPutaran: buatPutaran, buatAdegan: buatAdegan };
+  root.MMX3D = { JUMLAH: JUMLAH, buatLampu: buatLampu, muatBentuk: muatBentuk, bentukDariData: bentukDariData, penjagaMulus: penjagaMulus, buatPutaran: buatPutaran, buatAdegan: buatAdegan };
 })(self);

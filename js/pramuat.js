@@ -48,9 +48,17 @@
     });
   }
 
-  setTimeout(function () {
+  function mulai() {
     berkas();
     if (!/^https:\/\//.test(API) || API.indexOf('ISI_') >= 0) return;
     dataPublik().then(function () { return semuaTestimoni([]); }).catch(function () { /* abaikan */ });
+  }
+
+  /* Video cover didahulukan: berkas website dan foto (±2 MB) baru diambil setelah video aman di depan cerita,
+     paling lama 12 detik. Di internet cepat: sekitar 1-4 detik setelah cover tampil. */
+  var sejak = Date.now();
+  setTimeout(function tunggu() {
+    if (!window.mmxVideoAman || window.mmxVideoAman() || Date.now() - sejak > 12000) mulai();
+    else setTimeout(tunggu, 300);
   }, 1000);
 })();

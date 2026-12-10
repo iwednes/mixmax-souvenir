@@ -41,7 +41,11 @@ html,body{height:100%;overflow:hidden;touch-action:none;-webkit-tap-highlight-co
 html{background:var(--bg)}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.55}
-#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1}
+.latar-wadah{position:fixed;inset:0;z-index:0;pointer-events:none}
+#lubang{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}   /* latar bersih yang tampak saat benda video terbuka */
+.latar-flow{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--vx,50%) var(--vy,50%);opacity:0}
+.kunang-latar{z-index:1}
 .kunang-latar{position:fixed;top:0;left:0;z-index:1;display:block;width:100%;height:100vh;height:100lvh;pointer-events:none}
 
 main{position:fixed;inset:0;z-index:2;overflow:hidden;
@@ -91,7 +95,7 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
 @media (min-width:760px){
   .hud-top{padding-inline:max(40px,calc((100vw - 1240px) / 2 + 24px))}   /* lines up with the website's 1240px content width */
 }
-@media (max-width:759px){
+@media (max-width:759px), (max-aspect-ratio:9/10){   /* tablet tegak ikut susunan HP */
   .stage{align-items:flex-end;padding-block:0 calc(20px + env(safe-area-inset-bottom,0px));padding-inline:0}
   .hero-inner{max-width:none;padding:26px 24px 24px;background:var(--card);border:1px solid var(--line);
     border-radius:16px;box-shadow:var(--sh-sm);gap:14px}
@@ -104,6 +108,38 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
 </head>
 <body>
 
+<div class="latar-wadah" aria-hidden="true">
+  <video class="latar-flow" id="latarA" muted playsinline preload="auto"></video>
+  <script>
+    /* video dipilih menurut BENTUK layar, supaya bunga selalu utuh dan menempel di tepi kiri-kanan (hanya atas-bawah yang boleh terpotong).
+       w,h = ukuran video; k,ox,oy = skala dan letak bingkai 16:9 benda di dalamnya (sama dengan skrip pembuat videonya, contoh-bunga/flow/alat/gabung.js); atas = menempel di atas */
+    window.mmxBertumpuk = function(){ return window.innerWidth < 760 || window.innerWidth / window.innerHeight < 0.9; };   // kartu di bawah, benda di atas
+    /* mutu = pilihan video dari yang paling ringan: [berkas, kecepatan internet yang dibutuhkan (kbps), isi 2 detik pertama (kbit)].
+       window.mmxLaju (kbps) diukur js/latar-partikel.js dari unduhan sungguhan; kosong = belum tahu, pakai yang terbaik.
+       diam = latar tanpa benda, dipakai bila internet terlalu lambat untuk video: bendanya digambar partikel saja */
+    window.mmxVideo = (function(){
+      var D = {
+        tegak: { mutu: [['aset-cover/partikel-bunga-tegak-ringan.mp4', 900, 1537], ['aset-cover/partikel-bunga-tegak.mp4', 2900, 3546]], awal: 'aset-cover/awal-tegak.jpg', diam: 'aset-cover/diam-tegak.jpg', w: 960, h: 1920, k: 0.97, ox: -823, oy: 118, atas: 1 },
+        s100: { mutu: [['aset-cover/partikel-bunga-100-ringan.mp4', 800, 1098], ['aset-cover/partikel-bunga-100.mp4', 2500, 2023]], awal: 'aset-cover/awal-100.jpg', diam: 'aset-cover/diam-100.jpg', w: 1080, h: 1080, k: 0.47, ox: 246, oy: 322 },
+        s125: { mutu: [['aset-cover/partikel-bunga-125-ringan.mp4', 850, 1429], ['aset-cover/partikel-bunga-125.mp4', 2900, 2906]], awal: 'aset-cover/awal-125.jpg', diam: 'aset-cover/diam-125.jpg', w: 1350, h: 1080, k: 0.70, ox: 95, oy: 196 },
+        s150: { mutu: [['aset-cover/partikel-bunga-150-ringan.mp4', 900, 1633], ['aset-cover/partikel-bunga-150.mp4', 3400, 3933]], awal: 'aset-cover/awal-150.jpg', diam: 'aset-cover/diam-150.jpg', w: 1620, h: 1080, k: 0.96, ox: -123, oy: 40 },
+        lebar: { mutu: [['aset-cover/partikel-bunga-lebar-ringan.mp4', 950, 1770], ['aset-cover/partikel-bunga-720.mp4', 2300, 2685], ['aset-cover/partikel-bunga-1080.mp4', 4500, 5780]], awal: 'aset-cover/awal-bunga.jpg', diam: 'aset-cover/diam-lebar.jpg', w: 1920, h: 1080, k: 1, ox: 0, oy: 0 }
+      };
+      var besar = false;                          // sekali layar besar, tetap 1080p (tidak bolak-balik ganti video)
+      return function(){
+        var r = window.innerWidth / window.innerHeight;
+        besar = besar || Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) > 1400;
+        var V = r < (window.innerWidth < 760 ? 0.83 : 0.9) ? D.tegak : r < 1.23 ? D.s100 : r < 1.48 ? D.s125 : r < 1.74 ? D.s150 : D.lebar;
+        var n = V.mutu.length - (V === D.lebar && !besar ? 2 : 1);
+        while (n > 0 && window.mmxLaju && V.mutu[n][1] > window.mmxLaju) n--;
+        V.src = V.mutu[n][0]; V.butuh = V.mutu[n][1]; V.kbit2 = V.mutu[n][2]; V.tingkat = n;
+        return V;
+      };
+    })();
+    document.getElementById('latarA').poster = window.mmxVideo().awal;
+  </script>
+</div>
+<canvas id="lubang" aria-hidden="true"></canvas>
 <canvas id="gl" aria-hidden="true"></canvas>
 
 <header class="hud-top">
@@ -181,6 +217,8 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
 <script src="js/bentuk3d.js"></script>
 <script src="js/config.js"></script>
 <script src="js/pramuat.js"></script>
+<script src="js/siluet-data.js"></script>
+<script src="js/warna-data.js"></script>
 <script>
 (function(){
   var COUNT = 7, CYCLE = 25;
@@ -230,8 +268,10 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
   var hint = document.getElementById('hint');
   var suara = new Audio('cerita.mp3'), berbunyi = false, hilangSejak = 0;
   suara.preload = 'auto';
+  window.mmxSuaraKbit = function(){ return suara.buffered.length ? suara.buffered.end(suara.buffered.length - 1) * 128 : 0; };   // ikut dihitung saat mengukur kecepatan internet
   var perfStart = performance.now();
-  var autoEnter = true, entering = false;
+  var JAM = parseFloat((/[?&]jam=([\d.]+)/.exec(location.search) || [])[1]);   // ?jam=4.5 membekukan cerita di detik itu untuk diperiksa (tanpa masuk otomatis)
+  var autoEnter = !(JAM >= 0), entering = false;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
 
   function storyTime(){            // seconds since the story (re)started
@@ -242,9 +282,19 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
     return (performance.now() - perfStart) / 1000;
   }
   function cycleTime(){
+    if (JAM >= 0) return JAM;
     var t = Math.max(0, storyTime());
     return autoEnter ? Math.min(t, HOLD) : t % CYCLE;
   }
+  window.mmxJamCerita = cycleTime;          // video Flow di belakang membaca jam cerita yang sama
+  window.mmxJamBeku = JAM >= 0;
+  window.mmxJamVideo = function(){          // jam untuk video: tidak berhenti di HOLD, supaya video berjalan terus sampai habis
+    if (JAM >= 0) return JAM;
+    var t = Math.max(0, storyTime());
+    return autoEnter ? t : t % CYCLE;
+  };
+  window.mmxUlang = function(){ return !autoEnter; };   // cerita diputar ulang (pratinjau dalam bingkai)
+  window.mmxCerita = { HOLD: HOLD, CYCLE: CYCLE };
   function suaraJalan(){
     if (berbunyi) return;
     if (storyTime() > 0.6) softRestart();
@@ -252,14 +302,15 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
     perfStart = performance.now() - suara.currentTime * 1000;   // the story restarts from the first line together with the sound
     hint.hidden = true;
   }
-  function tryStart(){
+  function tryStart(selesai){
     if (berbunyi || entering) return;
     var p = suara.play();
-    if (p && p.then) p.then(suaraJalan, function(){ if (!berbunyi) hint.hidden = false; });
-    else suaraJalan();
+    if (p && p.then) p.then(function(){ suaraJalan(); if (selesai) selesai(); }, function(){ if (!berbunyi) hint.hidden = false; if (selesai) selesai(); });
+    else { suaraJalan(); if (selesai) selesai(); }
   }
   function softRestart(){          // sound arrived late, so the story jumps back to its start: cover the jump with a short fade-in
-    [document.getElementById('gl'), document.querySelector('main')].forEach(function(el){
+    [document.getElementById('gl'), document.querySelector('main')].forEach(function(el){   // video melebur sendiri ke awal
+      if (!el) return;
       el.style.transition = 'none';
       el.style.opacity = '0';
       void el.offsetWidth;
@@ -274,7 +325,14 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
   }
   // play straight away where the browser allows it; otherwise it waits for the first touch or click, so say so
   if (window.matchMedia && !matchMedia('(pointer: coarse)').matches) hint.textContent = 'Klik layar untuk mendengar ceritanya';
-  tryStart();
+  (function cobaSuara(){                         // video siap dulu, suara dicoba, lalu video, suara, dan partikel mulai bersama
+    if (!window.mmxVideoBisa){ if (performance.now() < 3000) setTimeout(cobaSuara, 50); else tryStart(); return; }
+    if (!window.mmxVideoBisa()){ setTimeout(cobaSuara, 50); return; }
+    var sudah = false;
+    function mulaiVideo(){ if (!sudah){ sudah = true; window.mmxVideoMulai(); } }
+    tryStart(mulaiVideo);
+    setTimeout(mulaiVideo, 800);                 // suara lambat menjawab: video tetap mulai
+  })();
   ['pointerdown', 'pointerup', 'mousedown', 'touchend', 'keydown', 'click'].forEach(function(ev){
     window.addEventListener(ev, unlock, {passive: true});
   });
@@ -350,16 +408,55 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
     (function run(){ placeReel(stageAt(cycleTime())); tickEnter(); requestAnimationFrame(run); })();
   }
 
+  /* ---------- partikel diserasikan dengan video Flow 23,8 detik (lampu → kotak → handuk → mug → tumbler → hati → tulisan) ----------
+     Tiap benda partikel dicetak dari SILUET benda itu di video (gambar siluet-*.png, dipotong dari bingkai median yang
+     bokehnya sudah terhapus), lalu ditaruh tepat di atas benda video: tanpa diputar, warnanya mengikuti gradasi video
+     (jingga di bawah sampai magenta di atas). Jadi partikel tidak pernah keluar dari tepi benda: tidak ada bayangan dobel.
+     Efek mouse, kilau, dan kunang-kunang tetap jalan. */
+  var VID = { w: 1280, h: 720 };
+  var BENDA_VID = [                     // letak gambar siluet di video, 0..1 dari lebar dan tinggi: kiri, atas, kanan, bawah
+    [0.526, 0.0667, 0.8969, 0.8352],    // 0 lampu, termasuk sinarnya
+    [0.5406, 0.2259, 0.8479, 0.7796],   // 1 kotak hadiah, termasuk pitanya
+    [0.4885, 0.2315, 0.9063, 0.7815],   // 2 handuk, termasuk gantungan dan rumbainya
+    [0.5583, 0.2056, 0.8469, 0.6981],   // 3 mug, termasuk gagangnya
+    [0.6094, 0.0704, 0.7823, 0.8074],   // 4 tumbler, termasuk sedotannya
+    [0.5323, 0.2148, 0.8677, 0.7648],   // 5 hati
+    [0.4901, 0.3019, 0.9021, 0.6130]    // 6 tulisan (dipotong dari video 1920x1080 di x941 y326, 791x336)
+  ];
+  var CINCIN_VID = [                    // dua cincin bertingkat di video: tepi luar tiap elips
+    { cx: 0.7047, cy: 0.7787, rx: 0.1901, ry: 0.0292 },
+    { cx: 0.7057, cy: 0.8731, rx: 0.1911, ry: 0.0398 }
+  ];
+  var R_CINCIN = 2.2, FOKUS_X = 0.705;  // FOKUS_X: di layar sempit video digeser supaya benda tetap di tengah
+  var TITIK_VID = 0.8, TITIK_CINCIN_VID = 1.5;                     // butir halus: 90.000 titik per benda, jadi tiap butir lebih kecil
+  var TITIK_DIAM = 1.1;                                             // butir saat latar diam (tanpa video) sedikit lebih besar, supaya benda tampak padat
+  var TEMBUS_VID = 0.34;                                            // partikel agak tembus di atas benda; titik yang didorong mouse tetap penuh
+  function cincinVideo(){                                          // dua cincin sama besar, bertingkat, masing-masing dengan kemiringannya
+    var a = CINCIN_VID[0], b = CINCIN_VID[1], rxA = a.rx * VID.w, rxB = b.rx * VID.w, rx = (rxA + rxB) / 2;
+    var d = (b.cy - a.cy) * VID.h / rx * R_CINCIN;
+    return [
+      { r: R_CINCIN * rxA / rx, y: d / 2, miring: Math.asin(a.ry * VID.h / rxA) },
+      { r: R_CINCIN * rxB / rx, y: -d / 2, miring: Math.asin(b.ry * VID.h / rxB) }
+    ];
+  }
+
   var A;
   try {
     A = MMX3D.buatAdegan(document.getElementById('gl'), {
-      pelangi: true, diam: reduce, kuat: true, lembut: 0, lembutCincin: 0.4, dorong: 0.16, jangkau: 0.5, cahaya: 0.32
+      pelangi: true, tembus: true, diam: reduce, kuat: true, lembut: 0, lembutCincin: 0.4, dorong: 0.3, jangkau: 1.0,
+      pecah: 1,                                    // butir pecah ke segala arah saat mouse lewat, makin cepat makin lebar
+      warnaVideo: true,                            // butir yang terlempar berwarna asli benda video
+      cahaya: 0,                                   // tanpa cahaya tambahan; lampu di video sudah menyala
+      rona: { awal: 0.06, rentang: 0.86, laju: 0 }, // warna titik = gradasi benda video, tidak bergeser
+      goyang: 0.008,                               // titik bergoyang kecil saja, tetap di dalam benda
+      cincinBertingkat: cincinVideo()
     });
   } catch (e) { fallback(); return; }
 
-  /* ---------- shapes live in js/bentuk3d.js: the bulb now, the rest from a background worker ---------- */
+  /* ---------- bentuk dari data siluet video (siluet-data.js): lampu langsung, sisanya satu per satu ---------- */
   var LAST = COUNT - 1;
-  var bulb = MMX3D.buatLampu();
+  var SILUET = window.MMX_SILUET || [], WARNA = window.MMX_WARNA || [];
+  var bulb = SILUET[0] ? MMX3D.bentukDariData(SILUET[0], WARNA[0]) : MMX3D.buatLampu();
   var shapes = [bulb, bulb, bulb, bulb, bulb, bulb, bulb];
 
   /* ---------- morph pair management (the last pair wraps MIXMAX back into the bulb) ---------- */
@@ -369,17 +466,23 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
     pairI = i;
     A.pasang(shapes[i % COUNT], shapes[(i + 1) % COUNT]);
   }
-  MMX3D.muatBentuk(function(k, s){
+  function gantiBentuk(k, s){
     shapes[k] = s;
     if (pairI === k || (pairI + 1) % COUNT === k){ var p = pairI; pairI = -1; setPair(p); }
-  });
+  }
+  if (SILUET.length === COUNT){
+    (function berikut(k){                          // satu bentuk per giliran (±20 ms), jadi tidak ada bingkai yang tersendat
+      if (k >= COUNT) return;
+      setTimeout(function(){ gantiBentuk(k, MMX3D.bentukDariData(SILUET[k], WARNA[k])); berikut(k + 1); }, 40);
+    })(1);
+  } else MMX3D.muatBentuk(gantiBentuk);           // data siluet tidak ada: bentuk 3D asli sebagai cadangan
 
   /* ---------- layout: keep the object in the space the cards leave free ---------- */
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
   var firstPanel = document.querySelector('.panel');
   function layout(){
     var W = window.innerWidth, H = window.innerHeight, aspect = W / H, tanH = A.tanH;
-    var R = 2.15, stacked = W < 760, dist, offX, offY;
+    var R = 2.15, stacked = window.mmxBertumpuk(), dist, offX, offY;
     if (stacked){
       var vFrac = 0.54;
       dist = Math.max(R*1.45/(vFrac*tanH), R*1.45/(tanH*aspect));
@@ -393,18 +496,189 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
       offX = cx * hh * aspect; offY = -0.05 * hh;
     }
     A.ukur(W, H, dpr, dist);
+    A.camera.updateMatrixWorld();
     A.tempatkan(offX, offY, stacked ? 0.2 : 0);   // on phones the rings sit at eye level: tilt them so they stay rings, not a line
+    dasar = { x: offX, y: offY, miring: stacked ? 0.2 : 0, jarak: dist };
+    var LV = ukurLayar(), wadah = document.querySelector('.latar-wadah');
+    wadah.style.setProperty('--vx', '50%');
+    wadah.style.setProperty('--vy', LV.atas ? '0%' : '50%');
     measureTops();
   }
+
+  /* ---------- letak video di layar dan sasaran partikel untuk tiap benda ---------- */
+  var dasar = { x: 0, y: 0, miring: 0, jarak: 10 };
+  function kotakBentuk(sh){                        // kotak bentuk partikel; untuk siluet: bingkai gambarnya
+    if (sh.bingkai) return sh.bingkai;
+    if (sh._kotak) return sh._kotak;
+    var p = sh.pos, n = p.length / 3, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (var q = 0; q < n; q++){
+      var x = p[q*3], y = p[q*3 + 1];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return (sh._kotak = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 });
+  }
+  var sinar = new THREE.Raycaster(), bidang = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), ndc = new THREE.Vector2(), titikB = new THREE.Vector3();
+  function keBidang(px, py){                       // titik layar → titik di bidang z = 0, tempat partikel siluet berada (perspektif ikut dihitung)
+    ndc.set(px / window.innerWidth * 2 - 1, 1 - py / window.innerHeight * 2);
+    sinar.setFromCamera(ndc, A.camera);
+    return sinar.ray.intersectPlane(bidang, titikB) ? { x: titikB.x, y: titikB.y } : { x: 0, y: 0 };
+  }
+  function ukurLayar(){                            // letak bingkai 16:9 benda di layar: video menutup layar (object-fit: cover), benda berada di dalamnya
+    var W = window.innerWidth, H = window.innerHeight, V = window.mmxVideo(), sv = Math.max(W / V.w, H / V.h);
+    // V.w, V.h, V.k, V.ox, V.oy dihitung untuk bingkai 1920x1080 (bukan VID 1280x720): kalau salah, butir partikel lepas dari bendanya dan efek mouse mati
+    var px = (W - V.w * sv) / 2, py = V.atas ? 0 : (H - V.h * sv) / 2;
+    return { W: W, H: H, vw: 1920 * V.k * sv, vh: 1080 * V.k * sv, ox: px + V.ox * sv, oy: py + V.oy * sv, atas: V.atas, ppw: (H / 2) / (dasar.jarak * A.tanH) };
+  }
+  function sasaran(i){                             // skala dan letak supaya bingkai siluet menutup tepat bingkainya di video
+    var L = ukurLayar(), b = BENDA_VID[i], k = kotakBentuk(shapes[i]);
+    var kiri = L.ox + b[0] * L.vw, kanan = L.ox + b[2] * L.vw, atas = L.oy + b[1] * L.vh, bawah = L.oy + b[3] * L.vh;
+    var tx = (kiri + kanan) / 2, ty = (atas + bawah) / 2;
+    var Ki = keBidang(kiri, ty), Ka = keBidang(kanan, ty), At = keBidang(tx, atas), Ba = keBidang(tx, bawah);
+    var sx = (Ka.x - Ki.x) / k.w, sy = (At.y - Ba.y) / k.h;
+    return { sx: sx, sy: sy, x: (Ki.x + Ka.x) / 2 - k.cx * sx, y: (At.y + Ba.y) / 2 - k.cy * sy };
+  }
+  function sasaranCincin(){                        // pusat di antara dua cincin video; miring tiap cincin sudah dibangun di cincinVideo()
+    var L = ukurLayar(), a = CINCIN_VID[0], b = CINCIN_VID[1];
+    var cx = L.ox + (a.cx + b.cx) / 2 * L.vw, cy = L.oy + (a.cy + b.cy) / 2 * L.vh, rx = (a.rx + b.rx) / 2 * L.vw;
+    var P = keBidang(cx, cy), Q = keBidang(cx + rx, cy);
+    return { s: (Q.x - P.x) / R_CINCIN, x: P.x, y: P.y, m: -Math.atan2(dasar.jarak * 0.07 - P.y, dasar.jarak) };
+  }
+  function campur(a, b, f){
+    var o = {};
+    for (var key in a) o[key] = a[key] + (b[key] - a[key]) * f;
+    return o;
+  }
+  var titikMat = null;
+  function serasikan(s){                          // sepanjang cerita: benda partikel menempel di benda video, berpindah bersama morph-nya
+    var i0 = Math.min(LAST, Math.floor(s)), f = s - i0;
+    var P = f > 0 ? campur(sasaran(i0), sasaran(i0 < LAST ? i0 + 1 : 0), f) : sasaran(i0);
+    A.group.scale.set(P.sx, P.sy, (P.sx + P.sy) / 2);
+    A.group.position.set(P.x, P.y, 0);
+    A.group.rotation.set(0, 0, 0);                 // menghadap depan, persis seperti siluetnya
+    var C = sasaranCincin();
+    A.rings.scale.setScalar(C.s);
+    A.rings.position.set(C.x, C.y, 0);
+    A.rings.rotation.x = C.m;
+    titikMat = titikMat || A.group.children[0].material;
+    var diam = window.mmxDiam || 0;                // 1 = internet lambat, latar diam tanpa benda: partikel digambar penuh
+    titikMat.uniforms.uSize.value = 0.028 * (TITIK_VID + (TITIK_DIAM - TITIK_VID) * diam);
+    A.rings.material.uniforms.uSize.value = 0.018 * TITIK_CINCIN_VID;
+    // di tengah perpindahan bentuk video sedang cair: titik menipis, lalu penuh lagi saat benda baru terbentuk
+    var tembus = TEMBUS_VID * (1 - 0.6 * Math.sin(Math.PI * f));
+    titikMat.uniforms.uAlpha.value = tembus + (1 - tembus) * diam;
+    if (lubang) document.getElementById('lubang').style.opacity = 1 - diam;
+  }
+
+  /* ---------- benda video ikut terbuka di bawah mouse ----------
+     Lapisan #lubang (di antara video dan partikel) menampilkan latar bersih (latar-bersih.jpg, video tanpa benda)
+     tepat di bawah kursor, hanya di dalam siluet benda. Jadi benda padat (handuk, mug, hati, tulisan) pecah jadi butir
+     seperti bola lampu, kotak, dan tumbler; langsung menutup lagi setelah mouse lewat (tanpa ekor). */
+  var lubang = (function(){
+    var kanvas = document.getElementById('lubang'), ctx = kanvas && kanvas.getContext('2d');
+    if (!ctx || SILUET.length !== COUNT) return null;
+    var latar = new Image(), latarSiap = false;
+    latar.onload = function(){ latarSiap = true; };
+    latar.src = 'aset-cover/latar-bersih.jpg';
+    var SC = 4.3 / 1400, topeng = [], jejak = [], kotor = null, v3 = new THREE.Vector3(), jeda = 0, MAKS = 32;
+    function buatTopeng(k){                        // siluet tahap k (sel 2 px dari siluet-data.js), dilebarkan 3 sel dan dihaluskan
+      var d = SILUET[k], gwp = d.bingkai.w / SC, ghp = d.bingkai.h / SC, M = 6;
+      var cx0 = Math.floor((700 - gwp / 2) / 2) - M, cy0 = Math.floor((320 - ghp / 2) / 2) - M;
+      var w = Math.ceil(gwp / 2) + 2 * M + 2, h = Math.ceil(ghp / 2) + 2 * M + 2, a = new Float32Array(w * h), b = new Float32Array(w * h);
+      var baris = d.rle.split(';');
+      for (var j = 0; j < baris.length; j++){
+        if (!baris[j]) continue;
+        var r = baris[j].split(','), x = 0, y = d.y0 + j - cy0;
+        for (var q = 0; q < r.length; q++){
+          var n = parseInt(r[q], 36);
+          if (q % 2 && y >= 0 && y < h) for (var e = 0; e < n; e++){ var xx = x + e - cx0; if (xx >= 0 && xx < w) a[y * w + xx] = 1; }
+          x += n;
+        }
+      }
+      function geser(src, dst, rad, maks){         // satu arah dulu (datar), lalu tegak: maks = dilasi, rata-rata = blur
+        for (var lintas = 0; lintas < 2; lintas++){
+          var dari = lintas ? dst : src, ke = lintas ? src : dst;
+          for (var yy = 0; yy < h; yy++) for (var xx2 = 0; xx2 < w; xx2++){
+            var t = 0;
+            for (var o = -rad; o <= rad; o++){
+              var px = lintas ? xx2 : xx2 + o, py = lintas ? yy + o : yy;
+              var v = (px < 0 || py < 0 || px >= w || py >= h) ? 0 : dari[py * w + px];
+              t = maks ? Math.max(t, v) : t + v;
+            }
+            ke[yy * w + xx2] = maks ? t : t / (2 * rad + 1);
+          }
+        }
+      }
+      geser(a, b, 3, true); geser(a, b, 2, false);
+      var kv = document.createElement('canvas'); kv.width = w; kv.height = h;
+      var g = kv.getContext('2d'), id = g.createImageData(w, h);
+      for (var p = 0; p < w * h; p++){ id.data[p * 4] = id.data[p * 4 + 1] = id.data[p * 4 + 2] = 255; id.data[p * 4 + 3] = Math.round(a[p] * 255); }
+      g.putImageData(id, 0, 0);
+      return { kanvas: kv, gx0: cx0 * 2 - (700 - gwp / 2), gy0: cy0 * 2 - (320 - ghp / 2), gw: w * 2, gh: h * 2, gwp: gwp, ghp: ghp };
+    }
+    function keLayar(x, y){ v3.set(x, y, 0).project(A.camera); return { x: (v3.x + 1) / 2 * window.innerWidth, y: (1 - v3.y) / 2 * window.innerHeight }; }
+    return function(dt, s){
+      if (kanvas.width !== window.innerWidth || kanvas.height !== window.innerHeight){ kanvas.width = window.innerWidth; kanvas.height = window.innerHeight; kotor = null; }
+      var u = A.seragam, on = u.uMouseOn.value, g = u.uGerak.value, laju = Math.min(1, Math.sqrt(g.x * g.x + g.y * g.y) / 3);
+      var i0 = Math.min(LAST, Math.floor(s)), f = s - i0, k = f < 0.5 ? i0 : (i0 < LAST ? i0 + 1 : 0);
+      var tutup = Math.pow(1 - Math.sin(Math.PI * f), 2);   // selama benda video berganti bentuk, lubang tidak dibuat
+      var mx = u.uMouse.value.x, my = u.uMouse.value.y, R = u.uReach.value, kuat = on * tutup;   // jejak disimpan dalam satuan dunia (bidang z = 0)
+      jeda -= dt;
+      if (kuat > 0.02 && latarSiap && jeda <= 0){
+        jeda = 0.03;
+        // hanya tepat di bawah kursor dan langsung menutup lagi: tanpa ekor
+        jejak.push({ x: mx + (Math.random() - 0.5) * R * 0.06, y: my + (Math.random() - 0.5) * R * 0.06,
+          r: R * (0.28 + 0.3 * laju) * (0.9 + Math.random() * 0.2), a: kuat * (0.3 + 0.15 * laju), umur: 0, hidup: 0.1 });   // tipis: benda memudar jadi titik, bukan bolong putih
+        if (jejak.length > MAKS) jejak.splice(0, jejak.length - MAKS);
+      }
+      var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n = 0, ul = u.uLubang.value;
+      for (var q = 0; q < jejak.length; q++){
+        var b = jejak[q]; b.umur += dt;
+        if (b.umur >= b.hidup) continue;
+        jejak[n++] = b;
+        var t = 1 - b.umur / b.hidup;
+        b.rr = b.r * (0.5 + 0.5 * Math.sqrt(t)); b.al = b.a * Math.pow(t, 0.6);   // menutup dari tepi, pelan-pelan
+        var c = keLayar(b.x, b.y); b.sx = c.x; b.sy = c.y; b.sr = Math.abs(keLayar(b.x + b.rr, b.y).x - c.x);
+        x0 = Math.min(x0, b.sx - b.sr); y0 = Math.min(y0, b.sy - b.sr); x1 = Math.max(x1, b.sx + b.sr); y1 = Math.max(y1, b.sy + b.sr);
+      }
+      jejak.length = n;
+      for (q = 0; q < MAKS; q++){ if (q < n) ul[q].set(jejak[q].x, jejak[q].y, jejak[q].rr, jejak[q].al); else ul[q].w = 0; }
+      var baru = n ? { x: Math.floor(x0) - 2, y: Math.floor(y0) - 2, w: Math.ceil(x1 - x0) + 4, h: Math.ceil(y1 - y0) + 4 } : null;
+      if (kotor) ctx.clearRect(kotor.x, kotor.y, kotor.w, kotor.h);
+      kotor = baru;
+      if (!baru) return;
+      var tp = topeng[k] || (topeng[k] = buatTopeng(k));
+      var L = ukurLayar(), bv = BENDA_VID[k], rx = L.ox + bv[0] * L.vw, ry = L.oy + bv[1] * L.vh, rw = (bv[2] - bv[0]) * L.vw, rh = (bv[3] - bv[1]) * L.vh;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(baru.x, baru.y, baru.w, baru.h); ctx.clip();
+      ctx.globalCompositeOperation = 'source-over';
+      for (q = 0; q < n; q++){
+        var bb = jejak[q], al = Math.min(1, bb.al).toFixed(3);
+        var gr = ctx.createRadialGradient(bb.sx, bb.sy, 0, bb.sx, bb.sy, bb.sr);
+        gr.addColorStop(0, 'rgba(255,255,255,' + al + ')');
+        gr.addColorStop(0.78, 'rgba(255,255,255,' + al + ')');  // tepi tegas, sama dengan profil di shader titik
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gr;
+        ctx.fillRect(bb.sx - bb.sr, bb.sy - bb.sr, bb.sr * 2, bb.sr * 2);
+      }
+      ctx.globalCompositeOperation = 'destination-in';     // hanya di dalam benda
+      ctx.drawImage(tp.kanvas, rx + tp.gx0 / tp.gwp * rw, ry + tp.gy0 / tp.ghp * rh, tp.gw / tp.gwp * rw, tp.gh / tp.ghp * rh);
+      ctx.globalCompositeOperation = 'source-in';          // isinya latar bersih di letak yang sama dengan video
+      ctx.drawImage(latar, L.ox, L.oy, L.vw, L.vh);
+      ctx.restore();
+    };
+  })();
+
   layout();
   window.addEventListener('resize', layout);
   var keepSmooth = MMX3D.penjagaMulus(function(){ return dpr; }, function(v){ dpr = v; layout(); }, 21);
 
   /* ---------- loop: everything reads the one 25 s clock ---------- */
-  var time = 0, last = performance.now(), putaran = MMX3D.buatPutaran(reduce ? 0 : 0.6);
+  var time = 0, last = performance.now();
   function frame(now){
     keepSmooth(now - last);
     var dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+    var tunggu = window.mmxVideoTunggu ? window.mmxVideoTunggu() : -1;   // cerita mulai bersama video
+    if (tunggu >= 0 && !berbunyi && !(JAM >= 0)) perfStart = performance.now() - tunggu * 1000;
     var ct = cycleTime(), s = stageAt(ct);
     placeReel(s);
     tickEnter();
@@ -413,10 +687,8 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
     var prog = s - i;
     A.perbarui(dt, time, prog, i === 0 ? 1 - prog : (i === LAST ? prog : 0));
 
-    // every shape keeps turning smoothly; the turn eases to the front for the text, which holds still so it can be read
-    var textW = s <= LAST ? Math.max(0, Math.min(1, s - (LAST - 1))) : Math.max(0, 1 - (s - LAST));
-    A.group.rotation.y = putaran.hitung(dt, i === LAST - 1 && prog > 0, i === LAST && prog === 0, prog);
-    A.group.rotation.x = 0.16 * (1 - textW) + (reduce ? 0 : Math.sin(time*0.23) * 0.04);
+    serasikan(s);                                  // partikel menempel tepat di benda video, tanpa putaran
+    if (lubang) lubang(dt, s);                     // benda video terbuka tepat di bawah mouse
 
     A.gambar();
     requestAnimationFrame(frame);
@@ -425,5 +697,6 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
 })();
 </script>
 <script src="js/kunang.js"></script>
+<script src="js/latar-partikel.js"></script>
 
 </body></html>
