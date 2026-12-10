@@ -1,0 +1,14 @@
+/* ============================================================
+   WEBSITE MIXMAX SOUVENIR — Latar bunga
+   Bunga di belakang semuanya: di bawah kunang-kunang dan tulisan.
+   Ikut tergulir bersama bagiannya. Letak dan gerak diatur di js/bunga.js.
+   ============================================================ */
+.bunga-wadah { position: absolute; inset: 0; z-index: -2; overflow-x: clip; overflow-y: visible; pointer-events: none; }
+.bunga { position: absolute; user-select: none; }
+.bunga img { display: block; width: 100%; height: auto; max-width: none; }
+.bunga canvas { position: absolute; display: block; max-width: none; }
+.bunga-kelopak { position: absolute; opacity: 0; will-change: transform, opacity; }
+.bunga-kelopak svg { display: block; width: 100%; height: auto; overflow: visible; }
+.punya-bunga { position: relative; }
+/* kartu ajakan di Beranda sedikit lebih padat, supaya tulisannya tetap jelas di atas bunga */
+#pg-beranda .cta { background: rgba(255, 255, 255, 0.9); }
