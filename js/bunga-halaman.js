@@ -3,34 +3,38 @@
    Bunga berada di belakang foto, kotak, dan tulisan. Letaknya dihitung dari
    susunan halaman yang sebenarnya, jadi tetap pas saat isi halaman berubah
    (ganti kategori, pindah halaman katalog, muat testimoni berikutnya).
+   Bunganya hidup seperti di Beranda: tumbuh sekali, lalu bergoyang terus (mesinnya di js/bunga.js).
    Gambar: bunga/produk/, bunga/testimonial/, bunga/tentang/
    ============================================================ */
 (function () {
   'use strict';
-  if (!window.ResizeObserver) return;
+  var mesin = window.MMX_BUNGA;
+  if (!window.ResizeObserver || !mesin) return;
   var hp = window.matchMedia('(max-width: 720px)');
 
-  // induk = bagian halaman yang dihias; G = daftar gambar [berkas, lebar asli, tinggi asli]; susunan = fungsi penata letak
+  // induk = bagian halaman yang dihias; G = daftar bunga (f = berkas, w & h = ukuran asli; pilihan geraknya dijelaskan di js/bunga.js); susunan = fungsi penata letak
   function pasang(induk, kelas, folder, G, daftar, susunan) {
     if (!induk || !daftar) return;
-    var wadah = document.createElement('div'), simpan = [], ke = 0, tunda = 0;
+    var wadah = document.createElement('div'), simpan = {}, urut = {}, tunda = 0;
     wadah.className = 'bunga-halaman ' + kelas; wadah.setAttribute('aria-hidden', 'true');
     induk.insertBefore(wadah, induk.firstChild);
 
-    // x, y = titik tengah bunga; balik = dicerminkan kiri-kanan; pudar = 'bottom' atau 'top', tepi gambar yang memudar ke latar
-    function taruh(nama, lebar, x, y, putar, balik, pudar) {
-      var g = G[nama], t = lebar * g[2] / g[1], m = simpan[ke], src = folder + g[0];
-      if (!m) { m = simpan[ke] = new Image(); m.alt = ''; wadah.appendChild(m); }   // gambar dipakai ulang supaya tidak berkedip
-      ke++;
-      if (m.getAttribute('src') !== src) m.src = src;
-      m.style.cssText = 'left:' + (x - lebar / 2).toFixed(1) + 'px;top:' + (y - t / 2).toFixed(1) + 'px;width:' + lebar.toFixed(1) + 'px;' +
-        (putar || balik ? 'transform:rotate(' + (putar || 0) + 'deg)' + (balik ? ' scaleX(-1)' : '') + ';' : '') +
-        (pudar ? '-webkit-mask-image:linear-gradient(to ' + pudar + ',#000 78%,transparent);mask-image:linear-gradient(to ' + pudar + ',#000 78%,transparent)' : '');
+    // x, y = titik tengah bunga; balik = dicerminkan kiri-kanan
+    function taruh(nama, lebar, x, y, putar, balik) {
+      var k = G[nama], t = lebar * k.h / k.w, kunci = kelas + nama + (urut[nama] = (urut[nama] || 0) + 1), m = simpan[kunci];
+      var gaya = 'left:' + (x - lebar / 2).toFixed(1) + 'px;top:' + (y - t / 2).toFixed(1) + 'px;width:' + lebar.toFixed(1) + 'px;height:' + t.toFixed(1) + 'px;' +
+        (putar || balik ? 'transform:rotate(' + (putar || 0) + 'deg)' + (balik ? ' scaleX(-1)' : '') : '');
+      if (!m) { m = simpan[kunci] = { el: document.createElement('div') }; m.el.className = 'bunga'; wadah.appendChild(m.el); }   // bunga dipakai ulang: hanya dipindah, tidak tumbuh lagi
+      m.pakai = true;
+      if (m.gaya === gaya) return;
+      m.gaya = gaya; m.el.style.cssText = gaya;
+      if (!m.b) { k.folder = folder; m.b = mesin.tambah(m.el, nama, k, kunci); }
+      mesin.pindah(m.b, putar, balik);
     }
     // bunga yang terpotong rata: menempel di tepi layar dan di garis dasar
-    function sudut(nama, lebar, sisi, dasar, balik, pudar) {
-      var g = G[nama], W = induk.clientWidth;
-      taruh(nama, lebar, sisi === 'kanan' ? W - lebar / 2 : sisi === 'kiri' ? lebar / 2 : W / 2, dasar - lebar * g[2] / g[1] / 2, 0, balik, pudar);
+    function sudut(nama, lebar, sisi, dasar, balik) {
+      var k = G[nama], W = induk.clientWidth;
+      taruh(nama, lebar, sisi === 'kanan' ? W - lebar / 2 : sisi === 'kiri' ? lebar / 2 : W / 2, dasar - lebar * k.h / k.w / 2, 0, balik);
     }
     function susun() {
       if (!induk.offsetWidth) return;
@@ -45,9 +49,10 @@
         });
         return h;
       }
-      ke = 0;
+      urut = {};
+      for (var n in simpan) simpan[n].pakai = false;
       susunan({ W: induk.clientWidth, H: induk.offsetHeight, hp: hp.matches, taruh: taruh, sudut: sudut, cari: cari, baris: baris, akhir: kotak(daftar).b });
-      while (simpan.length > ke) simpan.pop().remove();
+      for (n in simpan) if (!simpan[n].pakai && simpan[n].gaya) { simpan[n].gaya = ''; simpan[n].el.style.cssText = 'display:none'; }
     }
     function nanti() { cancelAnimationFrame(tunda); tunda = requestAnimationFrame(susun); }
     new ResizeObserver(nanti).observe(induk);
@@ -59,9 +64,13 @@
 
   /* ---------- Produk: katalog saja, keranjang dan nota tetap polos ---------- */
   pasang(document.getElementById('sub-katalog'), 'bunga-produk', 'bunga/produk/', {
-    sudutBiru: ['5-sudut-biru.webp', 1400, 1033], lotus: ['8-lotus-biru.webp', 760, 744], dahlia: ['2-dahlia-coral.webp', 640, 658],
-    kosmos: ['10-kosmos-merah.webp', 640, 641], mawar: ['11-mawar-liar.webp', 560, 539],
-    sudutKiri: ['6-sudut-kiri.webp', 1200, 1128], sudutTaman: ['4-sudut-taman.webp', 1200, 931]
+    sudutBiru: { f: '5-sudut-biru.webp', w: 1400, h: 1033, akar: [1400, 1200], ayun: 0.017, lama: 7.6, jepit: [0, 0, 0.12, 0.4], penuh: true, kelopak: ['#f9c08a', '#a8602e'] },
+    lotus: { f: '8-lotus-biru.webp', w: 760, h: 744, akar: [330, 820], ayun: 0.03, lama: 6.6, jepit: [0, 0, 0, 0], kelopak: ['#9cc6c6', '#2f5f6b'] },
+    dahlia: { f: '2-dahlia-coral.webp', w: 640, h: 658, akar: [340, 740], ayun: 0.032, lama: 6.4, jepit: [0, 0, 0, 0], kelopak: ['#f8bfa4', '#b5524a'] },
+    kosmos: { f: '10-kosmos-merah.webp', w: 640, h: 641, akar: [320, 740], ayun: 0.03, lama: 6.9, jepit: [0, 0, 0, 0], kelopak: ['#f0a9b0', '#a63a42'] },
+    mawar: { f: '11-mawar-liar.webp', w: 560, h: 539, akar: [280, 640], ayun: 0.032, lama: 6.5, jepit: [0, 0, 0, 0], kelopak: ['#f6c3a6', '#b0584a'] },
+    sudutKiri: { f: '6-sudut-kiri.webp', w: 1200, h: 1128, akar: [80, 1300], ayun: 0.017, lama: 7.8, jepit: [0.12, 0, 0, 0.4], penuh: true, kelopak: false },
+    sudutTaman: { f: '4-sudut-taman.webp', w: 1200, h: 931, akar: [1120, 1100], ayun: 0.017, lama: 7.4, jepit: [0, 0, 0.12, 0.4], penuh: true, kelopak: false }
   }, document.getElementById('gridProduk'), function (a) {
     var W = a.W, H = a.H, foto = a.baris('.pimg'), ruang = H - a.akhir, g = a.cari('.garis-gradasi'), garis = g ? g.t : 317;
     if (a.hp) {
@@ -82,8 +91,11 @@
 
   /* ---------- Testimonial ---------- */
   pasang(document.getElementById('pg-testimonial'), 'bunga-testi', 'bunga/testimonial/', {
-    ungu: ['2-rangkaian-ungu.webp', 900, 917], peoni: ['1-peoni-kuning.webp', 640, 725],
-    peach: ['4-bunga-peach.webp', 600, 670], taman: ['5-taman-tropis.webp', 2400, 1480]
+    ungu: { f: '2-rangkaian-ungu.webp', w: 900, h: 917, akar: [-60, 760], ayun: 0.022, lama: 7.2, jepit: [0.14, 0, 0, 0], kelopak: ['#dcaabd', '#7d4562'] },
+    peoni: { f: '1-peoni-kuning.webp', w: 640, h: 725, akar: [420, 820], ayun: 0.03, lama: 6.5, jepit: [0, 0, 0, 0], kelopak: ['#fbe3ad', '#a9823e'] },
+    peach: { f: '4-bunga-peach.webp', w: 600, h: 670, akar: [222, 720], ayun: 0.032, lama: 6.8, jepit: [0, 0, 0, 0], kelopak: ['#f9c8a0', '#8a5a3c'] },
+    // gambar selebar layar: poros ayunnya jauh di bawah supaya semua bunganya condong bersama seperti ditiup angin
+    taman: { f: '5-taman-tropis.webp', fHp: '5-taman-tropis-hp.webp', w: 2400, h: 1480, akar: [1200, 4200], ayun: 0.0048, lama: 7.8, jepit: [0.05, 0, 0.05, 0.45], jaring: 80, angin: 0.14, penuh: true, kelopak: false }
   }, document.getElementById('gridTesti'), function (a) {
     var W = a.W, H = a.H, ulasan = a.cari('.ulasan-google'), form = a.cari('#formTesti'), kartu = a.baris('.tcard'), ruang = H - a.akhir, judul = a.cari('.h1'), k;
     if (!ulasan || !form) return;
@@ -105,10 +117,11 @@
 
   /* ---------- Tentang Kami ---------- */
   pasang(document.getElementById('pg-tentang'), 'bunga-tentang', 'bunga/tentang/', {
-    tiang: ['4-tiang-merah.webp', 760, 1520], untaian: ['3-untaian-perunggu.webp', 2400, 772]
+    tiang: { f: '4-tiang-merah.webp', w: 760, h: 1520, akar: [800, -300], ayun: 0.013, lama: 7.4, jepit: [0, 0.12, 0.14, 0], pudarBawah: [0.78, 1], kelopak: ['#e8909a', '#8a1f33'] },
+    untaian: { f: '3-untaian-perunggu.webp', fHp: '3-untaian-perunggu-hp.webp', w: 2400, h: 772, akar: [1200, 3000], ayun: 0.0055, lama: 7.8, jepit: [0.04, 0, 0.04, 0.5], jaring: 80, angin: 0.14, penuh: true, kelopak: false }
   }, document.getElementById('tentangPilar'), function (a) {
     var W = a.W, t = a.hp ? 112 : W < 1180 ? 150 : 330;
-    a.taruh('tiang', t, W - t / 2, t, 0, false, 'bottom');                   // menggantung dari menu atas, di belakang foto
+    a.taruh('tiang', t, W - t / 2, t);                   // menggantung dari menu atas, di belakang foto
     a.sudut('untaian', a.hp ? W * 1.75 : W, 'kanan', a.H);                   // berdiri di kaki halaman
   });
 })();

@@ -4,7 +4,6 @@
    js/bunga.js (Beranda) menghapus semua wadah bernama itu saat ukuran layar berubah.
    ============================================================ */
 .bunga-halaman { position: absolute; inset: 0; z-index: -2; overflow: hidden; overflow: clip; pointer-events: none; }
-.bunga-halaman img { position: absolute; display: block; height: auto; max-width: none; user-select: none; }
 /* kotak tulisan sedikit lebih padat, supaya tetap jelas di atas bunga */
 #sub-katalog .info-box { background: rgba(255, 255, 255, 0.92); }
 #sub-katalog .gp-cta-panel { background: rgba(255, 255, 255, 0.86); }
