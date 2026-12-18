@@ -883,6 +883,7 @@
     opsi = opsi || {};
     if (rute === 'admin') { bukaAdmin(); return; }
     if (RUTE_PUBLIK.indexOf(rute) < 0) rute = 'beranda';
+    if (!S.data) { S.ruteTunda = rute; tutupMenuMobile(); return; }   // data belum datang: halaman ini dibuka begitu data siap
     if (rute === 'nota' && !S.nota) rute = 'produk';
     tutupMenuMobile();
     tampilkanPublik();
@@ -941,7 +942,13 @@
   // ============================================================
   // 5. BERANDA (banner, visi misi, pilar, testimoni)
   // ============================================================
-  const BNR = { idx: 0, timer: null, jeda: GERAK_MINIM, hover: false, aktif: false };
+  const BNR = { idx: 0, timer: null, jeda: GERAK_MINIM, hover: false, aktif: false, tenang: false };
+  // Video banner baru diunduh setelah halaman selesai tampil, supaya masuk ke website tetap ringan.
+  (function () {
+    const tenang = function () { setTimeout(function () { BNR.tenang = true; aturVideoBanner(); }, 900); };
+    if (document.readyState === 'complete') tenang(); else window.addEventListener('load', tenang, { once: true });
+    setTimeout(function () { if (!BNR.tenang) { BNR.tenang = true; aturVideoBanner(); } }, 8000);   // load tertahan berkas lain
+  })();
 
   function htmlSlide(b, i, total, urlGanti, videoGanti) {
     const url = urlGanti || gambar(b.idGambar, 1920);
@@ -989,6 +996,11 @@
     for (let i = 0; i < n; i++) buf[i] = biner.charCodeAt(i);
     return new Blob([buf], { type: mime || 'video/mp4' });
   }
+  function videoDariBase64(b64, mime) {
+    return fetch('data:' + (mime || 'video/mp4') + ';base64,' + b64).then(function (r) { return r.blob(); })
+      .then(function (b) { if (!b.size) throw new Error('kosong'); return b; })
+      .catch(function () { return base64KeBlob(b64, mime); });
+  }
   function bukaCacheVideo() {
     try { return ('caches' in window) ? caches.open(VIDEO_CACHE).catch(function () { return null; }) : Promise.resolve(null); } catch (e) { return Promise.resolve(null); }
   }
@@ -1000,7 +1012,8 @@
         if (r) return r.blob();
         return panggil('getVideoBanner', id).then(function (res) {
           if (!res.success || !res.data || !res.data.base64) throw new Error(res.message || 'Video kosong');
-          const blob = base64KeBlob(res.data.base64, res.data.mime);
+          return videoDariBase64(res.data.base64, res.data.mime);
+        }).then(function (blob) {
           if (c) c.put(kunciCacheVideo(id), new Response(blob, { headers: { 'Content-Type': blob.type } })).catch(function () {});
           return blob;
         });
@@ -1028,7 +1041,8 @@
     }).catch(function () {});
   }
   function hematData() {
-    try { return !!(navigator.connection && navigator.connection.saveData); } catch (e) { return false; }
+    // hemat data, 2G, atau 3G: cukup gambar sampulnya, video banner (±2 MB) tidak diunduh
+    try { const k = navigator.connection; return !!(k && (k.saveData || /2g|3g/.test(k.effectiveType || ''))); } catch (e) { return false; }
   }
   /** Pasang sumber video (bila belum) lalu jalankan callback setelah siap. */
   function siapkanSumberVideo(v, lalu) {
@@ -1045,14 +1059,16 @@
   function aturVideoBanner() {
     const vids = $$('#bannerTrack .slide-video');
     if (!vids.length) return;
-    const bolehMuat = BNR.aktif && !GERAK_MINIM && !hematData();
+    const bolehMuat = BNR.aktif && BNR.tenang && !GERAK_MINIM && !hematData();
     if (bolehMuat) {
-      // Muat video slide aktif dulu, lalu slide berikutnya agar siap saat bergeser.
+      // Muat video slide aktif dulu; video slide berikutnya menunggu giliran supaya unduhan tidak menumpuk.
       const slides = $$('#bannerTrack .slide');
-      [BNR.idx, BNR.idx + 1].forEach(function (k) {
+      [BNR.idx, BNR.idx + 1].some(function (k) {
         const s = slides[(k + slides.length) % slides.length];
         const v = s && s.querySelector('.slide-video');
-        if (v && !v.getAttribute('src') && !v.dataset.muat) siapkanSumberVideo(v, aturVideoBanner);
+        if (!v || v.getAttribute('src')) return false;
+        if (!v.dataset.muat) siapkanSumberVideo(v, aturVideoBanner);
+        return true;
       });
     }
     vids.forEach(function (v) {
@@ -3642,7 +3658,7 @@
       buka('beranda');
       bukaAdmin();
     } else {
-      buka(ruteDariAlamat());   // halaman ditentukan alamatnya, mis. /produk
+      buka(S.ruteTunda || ruteDariAlamat());   // halaman ditentukan alamatnya, mis. /produk
     }
     S.sudahInit = true;
     tampilPemuat(false);
@@ -3680,6 +3696,19 @@
     }, 500);
   }
 
+  /** Data pertama: paling lama 20 detik per percobaan, dicoba ulang dua kali sebelum menampilkan pesan gagal. */
+  function ambilDataAwal(sisa) {
+    let batas = null;
+    return Promise.race([panggil('getDataPublik'), new Promise(function (_, tolak) { batas = setTimeout(function () { tolak(new Error('timeout')); }, 20000); })])
+      .then(function (r) { clearTimeout(batas); return r; }, function (e) {
+        clearTimeout(batas);
+        if (sisa <= 0 || (e && e.pengguna)) throw e;
+        return new Promise(function (lanjut) { setTimeout(lanjut, 1500); }).then(function () { return ambilDataAwal(sisa - 1); });
+      });
+  }
+  let dataAwal = bacaDataPublik() ? null : ambilDataAwal(2);
+  if (dataAwal) dataAwal.catch(function () { /* ditangani init */ });
+
   let pendengarTerpasang = false;
   function init() {
     if (!pendengarTerpasang) {
@@ -3697,7 +3726,9 @@
     }
     tampilPemuat(true, 'Memuat website…');
     byId('pemuat').innerHTML = '<span class="spin spin-lg" aria-hidden="true"></span><p id="pemuatTeks">Memuat website…</p>';
-    panggil('getDataPublik').then(function (res) {
+    const janji = dataAwal || ambilDataAwal(2);
+    dataAwal = null;
+    janji.then(function (res) {
       if (!res.success) { gagalInit(res.message); return; }
       S.dataTeks = JSON.stringify(res.data);
       simpanDataPublik(S.dataTeks);

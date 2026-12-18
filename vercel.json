@@ -1,7 +1,12 @@
 {
   "trailingSlash": false,
+  "headers": [
+    {"source":"/aset-cover/(.*)","headers":[{"key":"Cache-Control","value":"public, max-age=604800, stale-while-revalidate=2592000"}]},
+    {"source":"/bunga/(.*)","headers":[{"key":"Cache-Control","value":"public, max-age=604800, stale-while-revalidate=2592000"}]},
+    {"source":"/cerita.mp3","headers":[{"key":"Cache-Control","value":"public, max-age=604800, stale-while-revalidate=2592000"}]}
+  ],
   "rewrites": [
-    { "source": "/:halaman(produk|testimonial|tentang|keranjang|nota|login)", "destination": "/index.html" },
-    { "source": "/:khusus(souvenir-murah-surabaya|souvenir-perusahaan-surabaya|souvenir-seminar-surabaya|souvenir-serah-terima-jabatan|souvenir-handuk-bordir-surabaya)", "destination": "/halaman/:khusus.html" }
+    {"source":"/:halaman(produk|testimonial|tentang|keranjang|nota|login)","destination":"/index.html"},
+    {"source":"/:khusus(souvenir-murah-surabaya|souvenir-perusahaan-surabaya|souvenir-seminar-surabaya|souvenir-serah-terima-jabatan|souvenir-handuk-bordir-surabaya)","destination":"/halaman/:khusus.html"}
   ]
 }

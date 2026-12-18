@@ -30,6 +30,7 @@
   var B = A.cloneNode(false);    // video kedua, untuk lompat-lebur
   B.id = 'latarB';
   B.removeAttribute('poster');
+  B.removeAttribute('src');
   B.preload = 'none';
   A.parentNode.appendChild(B);
   var V = [A, B], d = 0, pindah = null, lepas = false, bolehMulai = false, duluan = 0;
@@ -59,7 +60,8 @@
   SRC = window.mmxVideo().src;
   if (window.mmxLaju && window.mmxVideo().tingkat === 0 && window.mmxLaju < window.mmxVideo().butuh * 0.8) tanpaVideo = diputus = true;   // video paling ringan pun tidak akan terkejar
   function suaraKbit() { return window.mmxSuaraKbit ? window.mmxSuaraKbit() : 0; }
-  A.addEventListener('loadedmetadata', function () { if (!t0) { t0 = performance.now(); s0 = suaraKbit(); } });
+  function catatAwal() { if (!t0) { t0 = performance.now(); s0 = suaraKbit(); } }
+  if (window.mmxMeta && A.getAttribute('src') === SRC) t0 = window.mmxMeta; else A.addEventListener('loadedmetadata', catatAwal);   // mmxMeta: video sudah diunduh lebih awal oleh cover.html
   function periksaLaju() {       // sekali, sebelum cerita mulai: apakah video ini terunduh lebih cepat daripada diputar?
     if (diputus) return true;
     if (!t0) return false;
@@ -84,7 +86,8 @@
   W.appendChild(G); A.parentNode.appendChild(W);
   function muatDiam() { var f = window.mmxVideo().diam; if (G.getAttribute('src') !== f) { G.fetchPriority = 'high'; G.src = f; } }
   if (tanpaVideo || (window.mmxLaju && window.mmxLaju < 2300)) muatDiam();
-  if (!tanpaVideo) A.src = SRC;
+  if (tanpaVideo) { if (A.getAttribute('src')) { A.removeAttribute('src'); A.load(); } }
+  else if (A.getAttribute('src') !== SRC) A.src = SRC;
 
   function masukDiam() {         // video tertinggal dari cerita: latar diam menutupnya, partikel menggambar bendanya
     diam = true; kali++; tuju = -1; jarak = 2; cocok = 0;

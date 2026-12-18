@@ -119,11 +119,11 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
        diam = latar tanpa benda, dipakai bila internet terlalu lambat untuk video: bendanya digambar partikel saja */
     window.mmxVideo = (function(){
       var D = {
-        tegak: { mutu: [['aset-cover/partikel-bunga-tegak-ringan.mp4', 900, 1537], ['aset-cover/partikel-bunga-tegak.mp4', 2900, 3546]], awal: 'aset-cover/awal-tegak.jpg', diam: 'aset-cover/diam-tegak.jpg', w: 960, h: 1920, k: 0.97, ox: -823, oy: 118, atas: 1 },
-        s100: { mutu: [['aset-cover/partikel-bunga-100-ringan.mp4', 800, 1098], ['aset-cover/partikel-bunga-100.mp4', 2500, 2023]], awal: 'aset-cover/awal-100.jpg', diam: 'aset-cover/diam-100.jpg', w: 1080, h: 1080, k: 0.47, ox: 246, oy: 322 },
-        s125: { mutu: [['aset-cover/partikel-bunga-125-ringan.mp4', 850, 1429], ['aset-cover/partikel-bunga-125.mp4', 2900, 2906]], awal: 'aset-cover/awal-125.jpg', diam: 'aset-cover/diam-125.jpg', w: 1350, h: 1080, k: 0.70, ox: 95, oy: 196 },
-        s150: { mutu: [['aset-cover/partikel-bunga-150-ringan.mp4', 900, 1633], ['aset-cover/partikel-bunga-150.mp4', 3400, 3933]], awal: 'aset-cover/awal-150.jpg', diam: 'aset-cover/diam-150.jpg', w: 1620, h: 1080, k: 0.96, ox: -123, oy: 40 },
-        lebar: { mutu: [['aset-cover/partikel-bunga-lebar-ringan.mp4', 950, 1770], ['aset-cover/partikel-bunga-720.mp4', 2300, 2685], ['aset-cover/partikel-bunga-1080.mp4', 4500, 5780]], awal: 'aset-cover/awal-bunga.jpg', diam: 'aset-cover/diam-lebar.jpg', w: 1920, h: 1080, k: 1, ox: 0, oy: 0 }
+        tegak: { mutu: [['aset-cover/partikel-bunga-tegak-ringan.mp4', 900, 1537], ['aset-cover/partikel-bunga-tegak.mp4', 1800, 2837]], awal: 'aset-cover/awal-tegak.jpg', diam: 'aset-cover/diam-tegak.jpg', w: 960, h: 1920, k: 0.97, ox: -823, oy: 118, atas: 1 },
+        s100: { mutu: [['aset-cover/partikel-bunga-100-ringan.mp4', 800, 1098], ['aset-cover/partikel-bunga-100.mp4', 1600, 2063]], awal: 'aset-cover/awal-100.jpg', diam: 'aset-cover/diam-100.jpg', w: 1080, h: 1080, k: 0.47, ox: 246, oy: 322 },
+        s125: { mutu: [['aset-cover/partikel-bunga-125-ringan.mp4', 850, 1429], ['aset-cover/partikel-bunga-125.mp4', 1900, 2657]], awal: 'aset-cover/awal-125.jpg', diam: 'aset-cover/diam-125.jpg', w: 1350, h: 1080, k: 0.70, ox: 95, oy: 196 },
+        s150: { mutu: [['aset-cover/partikel-bunga-150-ringan.mp4', 900, 1633], ['aset-cover/partikel-bunga-150.mp4', 2050, 3100]], awal: 'aset-cover/awal-150.jpg', diam: 'aset-cover/diam-150.jpg', w: 1620, h: 1080, k: 0.96, ox: -123, oy: 40 },
+        lebar: { mutu: [['aset-cover/partikel-bunga-lebar-ringan.mp4', 950, 1770], ['aset-cover/partikel-bunga-720.mp4', 1700, 2795], ['aset-cover/partikel-bunga-1080.mp4', 2400, 4083]], awal: 'aset-cover/awal-bunga.jpg', diam: 'aset-cover/diam-lebar.jpg', w: 1920, h: 1080, k: 1, ox: 0, oy: 0 }
       };
       var besar = false;                          // sekali layar besar, tetap 1080p (tidak bolak-balik ganti video)
       return function(){
@@ -136,7 +136,15 @@ h1 em,h2 em{font-style:italic;color:var(--bronze)}
         return V;
       };
     })();
-    document.getElementById('latarA').poster = window.mmxVideo().awal;
+    (function(){
+      var v = document.getElementById('latarA'), M = window.mmxVideo(), c = navigator.connection;
+      v.poster = M.awal;
+      // internet cepat: video mulai diunduh sekarang juga, tidak menunggu three.js dan berkas lain (dipastikan lagi oleh latar-partikel.js)
+      if (c && !c.saveData && c.effectiveType === '4g' && c.downlink * 1000 >= M.butuh * 1.5){
+        v.addEventListener('loadedmetadata', function(){ window.mmxMeta = performance.now(); }, {once: true});
+        v.src = M.src;
+      }
+    })();
   </script>
 </div>
 <canvas id="lubang" aria-hidden="true"></canvas>
